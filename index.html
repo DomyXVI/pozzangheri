@@ -674,7 +674,7 @@ function drawWeather(th, t) {
 /* ===== OGGETTI ===== */
 const ITEM = {
   // volpina originale, una sola coda con punta chiara
-  fox(x, y, t) {
+ fox(x, y, t) {
   const h = Math.abs(Math.sin(t * 6)) * 5;
 
   sprite(x, y - h, () => {
@@ -1968,11 +1968,14 @@ const BOARD = { rows: null, online: false, busy: false, tab: 0 };
 const cleanName = s => String(s).toUpperCase().normalize('NFD').replace(/[^A-Z0-9 .!?'-]/g, '').replace(/\s+/g, ' ').trimStart().slice(0, 10);
 const mmss = t => { t = Math.floor(t); return (t / 60 | 0) + ':' + String(t % 60).padStart(2, '0'); };
 const byPoints = (a, b) => b.p - a.p || a.t - b.t, byTime = (a, b) => a.t - b.t || b.p - a.p;
+// Una riga per nome: si tiene la migliore secondo l'ordine scelto (punti oppure tempo).
+const bestOf = (rows, cmp) => { const seen = new Set(); return rows.slice().sort(cmp).filter(r => { const k = r.n.trim(); return !seen.has(k) && seen.add(k); }); };
 const localRows = () => Array.isArray(save.board) ? save.board : [];
 function submitScore(done) { // a fine partita: game over oppure vittoria
   if (!G.ranked || G.mode !== 'run') return;
   const e = { id: G.gid, n: save.name || 'ANONIMO', p: G.score, t: Math.floor(G.time), d: done ? 1 : 0, s: TRIP.slice(0, G.stage + 1).filter(x => x[0] === 'r').length };
-  save.board = localRows().filter(r => r.id !== e.id).concat(e).sort(byPoints).slice(0, 50); store(); G.pos = save.board.findIndex(r => r.id === e.id) + 1;
+  const all = localRows().filter(r => r.id !== e.id).concat(e), keep = new Set([...bestOf(all, byPoints), ...bestOf(all.filter(r => r.d), byTime), e]);
+  save.board = [...keep].sort(byPoints).slice(0, 50); store(); G.pos = bestOf(all, byPoints).filter(r => r.n !== e.n && byPoints(r, e) < 0).length + 1;
   if (API) { save.pend = (save.pend || []).filter(r => r.id !== e.id).concat(e).slice(-10); store(); syncBoard(); }
 }
 async function call(body) {
@@ -2003,7 +2006,7 @@ function nameScene() {
 function openBoard() { BOARD.tab = 0; G.go('board'); syncBoard(); }
 function boardScene() {
   drawBack('tramonto', now * 8, now); drawFloor('tramonto', now * 8, now); c.globalAlpha = .84; R(0, 0, W, H, '#1f1238'); c.globalAlpha = 1; T('CLASSIFICA', W / 2, 11, '#ffe27a', { al: .5, z: 2, out: INK });
-  const src = BOARD.online ? BOARD.rows : localRows(), time = BOARD.tab === 1, rows = src.filter(r => !time || r.d).slice().sort(time ? byTime : byPoints), w2 = Math.min(270, W - 16), x = I((W - w2) / 2), y0 = 72, rh = 15, max = Math.max(3, Math.min(20, (H - y0 - 40) / rh | 0));
+  const src = BOARD.online ? BOARD.rows : localRows(), time = BOARD.tab === 1, rows = bestOf(src.filter(r => !time || r.d), time ? byTime : byPoints), w2 = Math.min(270, W - 16), x = I((W - w2) / 2), y0 = 72, rh = 15, max = Math.max(3, Math.min(20, (H - y0 - 40) / rh | 0));
   T(BOARD.busy ? 'CARICO...' : BOARD.online ? 'TUTTI I GIOCATORI' : 'PARTITE SU QUESTO DISPOSITIVO', W / 2, 30, '#8ff0ff', { al: .5 });
   btn('PUNTI', x, 42, w2 / 2 - 4, 16, () => { BOARD.tab = 0; }, time ? { col: '#4a4263', sh: '#2f2945' } : {}); btn('TEMPO', x + w2 / 2 + 4, 42, w2 / 2 - 4, 16, () => { BOARD.tab = 1; }, time ? {} : { col: '#4a4263', sh: '#2f2945' });
   if (!rows.length) wrap(time ? 'NESSUNO HA ANCORA FINITO IL GIOCO. SARAI LA PRIMA?' : 'ANCORA NESSUNA PARTITA. INIZIA TU!', w2 - 20).forEach((l, i) => T(l, W / 2, y0 + 24 + i * 11, '#fff', { al: .5 }));
